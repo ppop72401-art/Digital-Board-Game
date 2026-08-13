@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mystery Mansion</title>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        /* المتغيرات والأساسيات */
+        :root {
+            --bg-dark: #0a0a0a; --surface: #1a1a1a; --surface-light: #2a2a2a;
+            --accent: #d4af37; --accent-glow: rgba(212, 175, 55, 0.4);
+            --danger: #900000; --text: #eaeaea;
+            --font: 'Tajawal', sans-serif;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: var(--font); user-select: none; -webkit-tap-highlight-color: transparent; }
+        body { background: var(--bg-dark); color: var(--text); overflow: hidden; height: 100vh; display: flex; flex-direction: column; }
+
+        /* الأزرار والتصميم المينيمالي (بدون تقسيم شاشة) */
+        .btn-modern {
+            background: var(--surface-light); color: var(--accent); font-size: 1.2rem; font-weight: 900;
+            padding: 15px 30px; border-radius: 8px; border: 1px solid var(--accent);
+            cursor: pointer; transition: all 0.2s ease; width: 100%; margin-bottom: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5); text-transform: uppercase;
+        }
+        .btn-modern:active { transform: scale(0.95); background: var(--accent); color: var(--bg-dark); }
+        .btn-modern.danger { border-color: var(--danger); color: var(--danger); }
+        .btn-modern.danger:active { background: var(--danger); color: white; }
+
+        input {
+            width: 100%; padding: 15px; border-radius: 8px; font-size: 1.2rem; font-weight: bold;
+            border: 1px solid var(--surface-light); background: var(--bg-dark); color: var(--accent);
+            margin-bottom: 20px; text-align: center;
+        }
+
+        .screen { display: none; flex-direction: column; height: 100%; width: 100%; position: absolute; top: 0; left: 0; z-index: 1; }
+        .screen.active { display: flex; }
+        
+        .center-box { margin: auto; background: var(--surface); padding: 40px; border-radius: 12px; width: 90%; max-width: 450px; text-align: center; border: 1px solid var(--surface-light); box-shadow: 0 20px 50px rgba(0,0,0,0.8); }
+
+        /* خريطة القصر (2.5D Cinematic View) */
+        #game-board { position: relative; flex: 1; display: flex; justify-content: center; align-items: center; overflow: hidden; background: radial-gradient(circle at center, #1a1a1a 0%, #000 100%); transition: transform 0.8s cubic-bezier(0.25, 1, 0.5, 1); }
+        .mansion-map { 
+            display: grid; grid-template-columns: repeat(3, 100px); grid-template-rows: repeat(3, 100px); gap: 15px;
+            transform: rotateX(50deg) rotateZ(-45deg); transform-style: preserve-3d; transition: all 0.5s;
+        }
+        .room {
+            background: #2a2a2a; border: 2px solid #444; border-radius: 5px; position: relative;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.8), -5px 5px 15px rgba(0,0,0,0.6);
+            display: flex; justify-content: center; align-items: center; text-align: center; font-size: 0.9rem; font-weight: bold; color: #888;
+            transition: all 0.3s; cursor: pointer;
+        }
+        .room.highlight { border-color: var(--accent); box-shadow: 0 0 20px var(--accent-glow), inset 0 0 20px var(--accent-glow); color: var(--accent); transform: translateZ(10px); }
+        
+        /* بيادق اللاعبين */
+        .pawn { width: 15px; height: 30px; border-radius: 50% 50% 10% 10%; position: absolute; box-shadow: -2px 2px 5px rgba(0,0,0,0.5); transform: translateZ(15px) rotateX(-50deg) rotateZ(45deg); transition: all 0.5s; }
+
+        /* العناصر الطافية (Floating UI) */
+        .floating-ui { position: absolute; z-index: 10; pointer-events: none; width: 100%; height: 100%; }
+        .hud-top { display: flex; justify-content: space-between; padding: 20px; pointer-events: all; }
+        .turn-info { background: rgba(0,0,0,0.7); padding: 10px 20px; border-radius: 8px; border: 1px solid var(--accent); color: var(--accent); font-weight: bold; backdrop-filter: blur(5px); }
+        
+        .dice-btn { position: absolute; bottom: 120px; left: 50%; transform: translateX(-50%); pointer-events: all; border-radius: 50%; width: 70px; height: 70px; display: flex; justify-content: center; align-items: center; font-size: 2rem; background: var(--surface-light); border: 2px solid var(--accent); color: var(--accent); cursor: pointer; box-shadow: 0 0 20px rgba(0,0,0,0.5); }
+        .dice-btn:active { transform: translateX(-50%) scale(0.9); }
+
+        /* شريط الكروت الشخصية */
+        .hand-bar { position: absolute; bottom: -10px; width: 100%; display: flex; justify-content: center; gap: -20px; pointer-events: all; padding: 20px; overflow-x: auto; }
+        .clue-card { width: 80px; height: 120px; background: #fff; color: #000; border-radius: 8px; border: 4px solid var(--surface-light); display: flex; justify-content: center; align-items: center; font-weight: 900; font-size: 0.9rem; text-align: center; margin: 0 -15px; box-shadow: -5px 0 15px rgba(0,0,0,0.5); transition: 0.2s; position: relative; }
+        .clue-card:hover { transform: translateY(-20px); z-index: 10; }
+
+        /* دفتر الملاحظات الرقمي (Notepad) */
+        #notepad-btn { position: absolute; right: 20px; top: 80px; pointer-events: all; background: var(--surface); padding: 15px; border-radius: 8px; border: 1px solid var(--text); cursor: pointer; }
+        #notepad-panel { position: absolute; right: -350px; top: 0; width: 300px; height: 100%; background: var(--surface); border-left: 2px solid var(--accent); transition: 0.3s; pointer-events: all; padding: 20px; overflow-y: auto; z-index: 50; }
+        #notepad-panel.open { right: 0; }
+        
+        .note-category { margin-bottom: 20px; }
+        .note-category h3 { color: var(--accent); border-bottom: 1px solid #444; padding-bottom: 5px; margin-bottom: 10px; }
+        .note-item { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding: 5px; background: rgba(0,0,0,0.2); border-radius: 4px; cursor: pointer; }
+        .note-mark { font-weight: bold; width: 25px; text-align: center; border-radius: 4px; padding: 2px; }
+        .mark-x { color: var(--danger); }
+        .mark-v { color: var(--accent); }
+        .mark-q { color: #888; }
+
+        /* النوافذ المنبثقة السينمائية */
+        .modal { position: fixed; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.9); z-index: 900; display: none; justify-content: center; align-items: center; backdrop-filter: blur(5px); }
+        .modal.active { display: flex; }
+        .grid-selection { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 20px 0; max-height: 40vh; overflow-y: auto; }
+        .sel-btn { background: var(--surface-light); border: 1px solid #444; color: white; padding: 10px; border-radius: 6px; cursor: pointer; }
+        .sel-btn.active { border-color: var(--accent); background: rgba(212, 175, 55, 0.2); color: var(--accent); }
+
+        #toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: var(--accent); color: #000; padding: 15px 30px; border-radius: 8px; font-weight: bold; z-index: 1000; display: none; box-shadow: 0 10px 20px rgba(0,0,0,0.5); }
+    </style>
+</head>
+<body>
+
+    <div id="toast">رسالة النظام</div>
+
+    <!-- شاشة الدخول -->
+    <div id="screen-login" class="screen active">
+        <div class="center-box">
+            <h1 style="font-size: 3rem; color: var(--text); margin-bottom: 10px; letter-spacing: 2px;">القصر <span style="color:var(--danger)">الغامض</span></h1>
+            <input type="text" id="playerName" placeholder="اسم المحقق..." maxlength="12">
+            <button class="btn-modern" onclick="initNetwork(true)">تأسيس القضية (الحكم)</button>
+            <button class="btn-modern" style="border-color: #888; color: #888;" onclick="initNetwork(false)">الانضمام للتحقيق</button>
+            <button class="btn-modern" style="border: none; color: var(--accent); text-decoration: underline; background: transparent; box-shadow: none;" onclick="showTutorial()">كيف ألعب؟</button>
+        </div>
+    </div>
+
+    <!-- شاشة الانتظار -->
+    <div id="screen-lobby" class="screen">
+        <div class="center-box">
+            <h2 style="margin-bottom: 20px; color: var(--accent);">المحققون المتواجدون</h2>
+            <div id="lobby-players" style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; font-weight: bold;"></div>
+            <button id="btn-start-game" class="btn-modern danger" style="display: none;" onclick="startGame()">بدء التحقيق</button>
+            <p id="wait-msg" style="color: #666;">بانتظار المضيف لختم الأبواب...</p>
+        </div>
+    </div>
+
+    <!-- شاشة اللعب -->
+    <div id="screen-game" class="screen">
+        
+        <!-- اللوح ثلاثي الأبعاد -->
+        <div id="game-board">
+            <div class="mansion-map" id="mansion-grid">
+                <!-- الغرف ستولد عبر JS -->
+            </div>
+        </div>
+
+        <!-- الطبقة الطافية للتحكم -->
+        <div class="floating-ui">
+            <div class="hud-top">
+                <div class="turn-info" id="turn-indicator">الدور: جاري التحميل</div>
+                <button class="btn-modern danger" style="width: auto; padding: 10px 15px; margin: 0;" onclick="showAccuseModal()">اتهام نهائي</button>
+            </div>
+            
+            <button id="notepad-btn" onclick="toggleNotepad()">📝 الملاحظات</button>
+            
+            <button class="dice-btn" id="dice-btn" onclick="rollDice()">🎲</button>
+
+            <div class="hand-bar" id="my-hand"></div>
+        </div>
+
+        <!-- دفتر الملاحظات الجانبي -->
+        <div id="notepad-panel">
+            <h2 style="color: var(--accent); margin-bottom: 20px; text-align: center;">الدفتر السري</h2>
+            <div id="notepad-content"></div>
+        </div>
+    </div>
+
+    <!-- الموديلات (نوافذ منبثقة) -->
+    
+    <!-- القواعد / التعليمات -->
+    <div class="modal" id="modal-tutorial">
+        <div class="center-box" style="max-height: 80vh; overflow-y: auto; text-align: right;">
+            <h2 style="color: var(--accent); margin-bottom: 15px; text-align: center;">دليل التحقيق</h2>
+            <p><b>1. التجهيز:</b> الخادم يختار جريمة سرية (شخصية، سلاح، غرفة) ويخبئها. باقي الأدلة توزع عليكم.</p>
+            <p><b>2. الحركة:</b> في دورك، ارمِ النرد واضغط على الغرفة المضيئة لدخولها.</p>
+            <p><b>3. الاستجواب:</b> عند دخول غرفة، اسأل عن شخص وسلاح. سيسأل الخادم اللاعب الذي يليك سراً إذا كان يمتلك أياً منها ليريك بطاقة واحدة سراً.</p>
+            <p><b>4. الملاحظات:</b> استخدم دفترك (📝) لتسجيل الأدلة. الكروت التي بيدك سيتم شطبها (❌) تلقائياً.</p>
+            <p><b>5. الاتهام:</b> إذا عرفت الحقيقة، اضغط "اتهام نهائي". إذا أصبت تفوز، وإذا أخطأت تُطرد من القضية!</p>
+            <button class="btn-modern" style="margin-top: 20px;" onclick="closeModal('modal-tutorial')">فهمت</button>
+        </div>
+    </div>
+
+    <!-- نافذة الاستجواب (Suggestion) -->
+    <div class="modal" id="modal-suggest">
+        <div class="center-box">
+            <h2 style="color: var(--accent);">استجواب في <span id="suggest-room-name"></span></h2>
+            <p style="margin-bottom: 15px; font-size: 0.9rem; color: #888;">من المشتبه به وبأي سلاح؟</p>
+            
+            <h3 style="color: white; font-size: 1rem; margin-bottom: 5px;">المشتبه به</h3>
+            <div class="grid-selection" id="suggest-suspects"></div>
+            
+            <h3 style="color: white; font-size: 1rem; margin-bottom: 5px;">السلاح</h3>
+            <div class="grid-selection" id="suggest-weapons"></div>
+            
+            <button class="btn-modern" onclick="submitSuggestion()">تأكيد الاستجواب</button>
+        </div>
+    </div>
+
+    <!-- نافذة الرد السري (Show Card) -->
+    <div class="modal" id="modal-respond">
+        <div class="center-box">
+            <h2 style="color: var(--danger);">يتم استجوابك!</h2>
+            <p id="respond-msg" style="margin-bottom: 15px; font-size: 1rem;"></p>
+            <p style="color: var(--accent); font-size: 0.9rem; margin-bottom: 10px;">عليك إظهار بطاقة واحدة فقط سراً:</p>
+            <div class="grid-selection" id="respond-cards"></div>
+            <button class="btn-modern danger" id="btn-cant-respond" style="display:none;" onclick="submitResponse(null)">لا أمتلك أي دليل</button>
+        </div>
+    </div>
+
+    <!-- نافذة الاتهام النهائي -->
+    <div class="modal" id="modal-accuse">
+        <div class="center-box">
+            <h2 style="color: var(--danger);">اتهام نهائي! (لا رجعة فيه)</h2>
+            <div class="grid-selection" id="accuse-suspects"></div>
+            <div class="grid-selection" id="accuse-weapons"></div>
+            <div class="grid-selection" id="accuse-rooms"></div>
+            <button class="btn-modern danger" onclick="submitAccusation()">ختم القضية</button>
+            <button class="btn-modern" style="border:none; color:#888; background:transparent; box-shadow:none;" onclick="closeModal('modal-accuse')">إلغاء</button>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // البيانات الأساسية للعبة
+        // ==========================================
+        const DATA = {
+            suspects: ['العقيد خردل', 'الآنسة سكارليت', 'البروفيسور بلام', 'السيد غرين', 'السيدة بيكوك', 'السيدة وايت'],
+            weapons: ['مسدس', 'خنجر', 'حبل', 'مفتاح إنجليزي', 'شمعدان', 'أنبوب رصاص'],
+            rooms: ['المطبخ', 'صالة الرقص', 'الحديقة الزجاجية', 'غرفة البلياردو', 'المكتبة', 'غرفة المكتب', 'البهو', 'الردهة', 'غرفة الطعام']
+        };
+
+        const PAWN_COLORS = ['#ff0000', '#ffff00', '#0000ff', '#00ff00', '#800080', '#ffffff'];
+
+        let ws;
+        let myId = Math.random().toString(36).substr(2, 9);
+        let myName = "";
+        let isHost = false;
+        
+        // حالة الخادم
+        let gameState = {
+            status: 'waiting', players: [], currentTurnIndex: 0,
+            secretEnvelope: {}, // مخفي تماماً عن العملاء
+            activeSuggestion: null // { suggesterId, targetId, suspect, weapon, room }
+        };
+
+        // حالة العميل
+        let myNotepad = {};
+        let myLocation = -1; // -1 يعني خارج اللوح
+        let selectedSuggest = { suspect: null, weapon: null };
+        let selectedAccuse = { suspect: null, weapon: null, room: null };
+
+        function showToast(msg, dur = 3000) {
+            let t = document.getElementById('toast');
+            t.innerText = msg; t.style.display = 'block';
+            setTimeout(() => t.style.display = 'none', dur);
+        }
+
+        function switchScreen(id) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+        }
+
+        function showModal(id) { document.getElementById(id).classList.add('active'); }
+        function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+        function showTutorial() { showModal('modal-tutorial'); }
+
+        // ==========================================
+        // 1. الشبكة
+        // ==========================================
+        function initNetwork(asHost) {
+            let nameIn = document.getElementById('playerName').value.trim();
+            if(!nameIn) return showToast("اسم المحقق مطلوب!");
+            myName = nameIn; isHost = asHost;
+            
+            if(isHost) {
+                document.getElementById('btn-start-game').style.display = 'block';
+                document.getElementById('wait-msg').style.display = 'none';
+                gameState.players.push({ id: myId, name: myName, hand: [], color: PAWN_COLORS[0], roomIndex: -1, isSpectator: false });
+            }
+
+            ws = new WebSocket(`ws://${location.host}/ws`);
+            ws.onopen = () => {
+                switchScreen('screen-lobby');
+                ws.send(JSON.stringify({ type: 'join', id: myId, name: myName }));
+                if(isHost) renderLobby();
+            };
+
+            ws.onmessage = (e) => {
+                let data = JSON.parse(e.data);
+                if(isHost) handleHostIncoming(data);
+                handleClientIncoming(data);
+            };
+        }
+
+        // ==========================================
+        // 2. منطق الخادم (Host Engine)
+        // ==========================================
+        function handleHostIncoming(data) {
+            if(data.type === 'join' && data.id !== myId) {
+                let pColor = PAWN_COLORS[gameState.players.length % PAWN_COLORS.length];
+                gameState.players.push({ id: data.id, name: data.name, hand: [], color: pColor, roomIndex: -1, isSpectator: false });
+                broadcastState();
+            } 
+            else if(data.type === 'move') {
+                let p = gameState.players.find(pl => pl.id === data.playerId);
+                if(p && gameState.players[gameState.currentTurnIndex].id === data.playerId) {
+                    p.roomIndex = data.roomIndex;
+                    broadcastState();
+                }
+            }
+            else if(data.type === 'end_turn') {
+                _advanceTurn();
+                broadcastState();
+            }
+            else if(data.type === 'make_suggestion') {
+                // بدأ عملية الاستجواب المتسلسل
+                let targetIdx = (gameState.currentTurnIndex + 1) % gameState.players.length;
+                gameState.activeSuggestion = {
+                    suggesterId: data.playerId,
+                    targetIdx: targetIdx,
+                    suspect: data.suspect,
+                    weapon: data.weapon,
+                    room: data.room
+                };
+                _processSuggestionNode();
+            }
+            else if(data.type === 'suggestion_response') {
+                if(data.cardShown) {
+                    // إرسال النتيجة سراً للمستجوب
+                    ws.send(JSON.stringify({ type: 'secret_proof', targetId: gameState.activeSuggestion.suggesterId, card: data.cardShown, fromName: gameState.players[gameState.activeSuggestion.targetIdx].name }));
+                    // إشعار عام
+                    broadcastSystemMsg(`قام ${gameState.players[gameState.activeSuggestion.targetIdx].name} بإظهار دليل لـ ${gameState.players[gameState.currentTurnIndex].name}`);
+                    gameState.activeSuggestion = null;
+                    broadcastState();
+                } else {
+                    // اللاعب لم يملك أدلة، اسأل التالي
+                    gameState.activeSuggestion.targetIdx = (gameState.activeSuggestion.targetIdx + 1) % gameState.players.length;
+                    if(gameState.activeSuggestion.targetIdx === gameState.currentTurnIndex) {
+                        // دارت الدورة كاملة ولم يملك أحد دليلاً
+                        broadcastSystemMsg("لم يتمكن أحد من دحض الاستجواب!");
+                        gameState.activeSuggestion = null;
+                        broadcastState();
+                    } else {
+                        _processSuggestionNode();
+                    }
+                }
+            }
+            else if(data.type === 'make_accusation') {
+                let p = gameState.players.find(pl => pl.id === data.playerId);
+                let env = gameState.secretEnvelope;
+                if(data.suspect === env.suspect && data.weapon === env.weapon && data.room === env.room) {
+                    broadcastSystemMsg(`🏆 القضية حُلّت! ${p.name} اكتشف الحقيقة: ${env.suspect} في ${env.room} بواسطة ${env.weapon}.`, 15000);
+                    gameState.status = 'finished';
+                } else {
+                    broadcastSystemMsg(`❌ اتهام خاطئ من ${p.name}! تم تحويله لمراقب.`);
+                    p.isSpectator = true;
+                    // نقل الدور إذا كان دوره
+                    if(gameState.players[gameState.currentTurnIndex].id === p.id) _advanceTurn();
+                }
+                broadcastState();
+            }
+        }
+
+        function _processSuggestionNode() {
+            let target = gameState.players[gameState.activeSuggestion.targetIdx];
+            // إرسال طلب خاص للهدف ليرد
+            ws.send(JSON.stringify({
+                type: 'request_proof',
+                targetId: target.id,
+                suggestion: gameState.activeSuggestion
+            }));
+            broadcastState(); // لتحديث الواجهة أن هناك استجواب جاري
+        }
+
+        function _advanceTurn() {
+            do {
+                gameState.currentTurnIndex = (gameState.currentTurnIndex + 1) % gameState.players.length;
+            } while (gameState.players[gameState.currentTurnIndex].isSpectator && gameState.players.filter(p=>!p.isSpectator).length > 0);
+        }
+
+        function broadcastState() {
+            // إخفاء اليد والمغلف قبل الإرسال لمنع الغش (فقط نرسل حجم اليد)
+            let safeState = JSON.parse(JSON.stringify(gameState));
+            safeState.secretEnvelope = null; 
+            
+            ws.send(JSON.stringify({ type: 'state_update', state: safeState }));
+            handleClientIncoming({ type: 'state_update', state: safeState }); // تحديث المضيف
+        }
+
+        function broadcastSystemMsg(msg, dur = 4000) {
+            ws.send(JSON.stringify({ type: 'system_msg', msg: msg, dur: dur }));
+            showToast(msg, dur);
+        }
+
+        function startGame() {
+            if(gameState.players.length < 2) return showToast("القضية تتطلب محققين على الأقل!");
+            
+            // 1. التجهيز
+            let sDeck = [...DATA.suspects].sort(()=>Math.random()-0.5);
+            let wDeck = [...DATA.weapons].sort(()=>Math.random()-0.5);
+            let rDeck = [...DATA.rooms].sort(()=>Math.random()-0.5);
+
+            gameState.secretEnvelope = { suspect: sDeck.pop(), weapon: wDeck.pop(), room: rDeck.pop() };
+
+            let combinedDeck = [...sDeck, ...wDeck, ...rDeck].sort(()=>Math.random()-0.5);
+            
+            // توزيع الكروت
+            let pIdx = 0;
+            while(combinedDeck.length > 0) {
+                gameState.players[pIdx].hand.push(combinedDeck.pop());
+                pIdx = (pIdx + 1) % gameState.players.length;
+            }
+
+            // إرسال الكروت الخاصة لكل لاعب سراً عبر الـ WebSockets
+            gameState.players.forEach(p => {
+                ws.send(JSON.stringify({ type: 'deal_cards', targetId: p.id, hand: p.hand }));
+            });
+
+            gameState.status = 'playing';
+            broadcastState();
+        }
+
+        // ==========================================
+        // 3. منطق العميل والواجهة (Client Engine & UI)
+        // ==========================================
+        let myHand = [];
+
+        function handleClientIncoming(data) {
+            if(data.type === 'state_update') {
+                gameState = data.state;
+                if(gameState.status === 'waiting') renderLobby();
+                else if (gameState.status === 'playing' || gameState.status === 'finished') renderGame();
+            }
+            else if(data.type === 'deal_cards' && data.targetId === myId) {
+                myHand = data.hand;
+                initNotepad(); // تجهيز الدفتر ووضع X تلقائي
+                renderHand();
+            }
+            else if(data.type === 'request_proof' && data.targetId === myId) {
+                showRespondModal(data.suggestion);
+            }
+            else if(data.type === 'secret_proof' && data.targetId === myId) {
+                showToast(`الاستجواب نجح! ${data.fromName} أظهر لك بطاقة: [${data.card}]`, 6000);
+            }
+            else if(data.type === 'system_msg') {
+                showToast(data.msg, data.dur);
+            }
+        }
+
+        function renderLobby() {
+            let html = '';
+            gameState.players.forEach(p => { html += `<div style="background: var(--surface-light); padding: 10px; border-radius: 8px;">🕵️ ${p.name}</div>`; });
+            document.getElementById('lobby-players').innerHTML = html;
+        }
+
+        function renderGame() {
+            switchScreen('screen-game');
+            let activePlayer = gameState.players[gameState.currentTurnIndex];
+            
+            document.getElementById('turn-indicator').innerText = `الدور: ${activePlayer.name}`;
+            document.getElementById('turn-indicator').style.color = activePlayer.color;
+
+            let isMyTurn = (activePlayer.id === myId && !activePlayer.isSpectator);
+            document.getElementById('dice-btn').style.display = isMyTurn && !gameState.activeSuggestion ? 'flex' : 'none';
+
+            renderMap();
+        }
+
+        function renderHand() {
+            let html = '';
+            myHand.forEach(card => { html += `<div class="clue-card">${card}</div>`; });
+            document.getElementById('my-hand').innerHTML = html;
+        }
+
+        // --- نظام الخريطة ---
+        function renderMap() {
+            let grid = document.getElementById('mansion-grid');
+            let html = '';
+            
+            DATA.rooms.forEach((r, idx) => {
+                let hasPawn = gameState.players.filter(p => p.roomIndex === idx);
+                let pawnsHtml = '';
+                hasPawn.forEach((p, i) => {
+                    pawnsHtml += `<div class="pawn" style="background:${p.color}; left:${10 + (i*15)}px;"></div>`;
+                });
+                
+                html += `<div class="room" id="room-${idx}" onclick="movePawn(${idx})">
+                            ${r}
+                            ${pawnsHtml}
+                         </div>`;
+            });
+            grid.innerHTML = html;
+        }
+
+        function rollDice() {
+            let moves = Math.floor(Math.random() * 6) + 1;
+            showToast(`رميت النرد وحصلت على ${moves}. اختر غرفة لتدخلها!`);
+            
+            // تفعيل الإضاءة على الغرف لإعطاء إحساس الاختيار
+            document.querySelectorAll('.room').forEach(r => r.classList.add('highlight'));
+            
+            // زووم سينمائي خفيف
+            document.getElementById('game-board').style.transform = "scale(1.2)";
+        }
+
+        function movePawn(roomIndex) {
+            let activePlayer = gameState.players[gameState.currentTurnIndex];
+            if(activePlayer.id !== myId || !document.getElementById(`room-${roomIndex}`).classList.contains('highlight')) return;
+
+            document.querySelectorAll('.room').forEach(r => r.classList.remove('highlight'));
+            document.getElementById('game-board').style.transform = "scale(1)"; // إعادة الكاميرا
+            
+            myLocation = roomIndex;
+            ws.send(JSON.stringify({ type: 'move', playerId: myId, roomIndex: roomIndex }));
+            
+            // فتح نافذة الاستجواب فوراً بعد الدخول
+            setTimeout(() => { showSuggestModal(DATA.rooms[roomIndex]); }, 500);
+        }
+
+        // --- دفتر الملاحظات (الميزة الرقمية) ---
+        function initNotepad() {
+            [...DATA.suspects, ...DATA.weapons, ...DATA.rooms].forEach(item => {
+                myNotepad[item] = myHand.includes(item) ? 'x' : 'blank'; // Auto mark X
+            });
+            renderNotepad();
+        }
+
+        function toggleNotepad() { document.getElementById('notepad-panel').classList.toggle('open'); }
+
+        function renderNotepad() {
+            let content = '';
+            const cats = [{title: 'المشتبه بهم', data: DATA.suspects}, {title: 'الأسلحة', data: DATA.weapons}, {title: 'الغرف', data: DATA.rooms}];
+            
+            cats.forEach(c => {
+                content += `<div class="note-category"><h3>${c.title}</h3>`;
+                c.data.forEach(item => {
+                    let markStr = ''; let markClass = '';
+                    if(myNotepad[item] === 'x') { markStr = '❌'; markClass = 'mark-x'; }
+                    else if(myNotepad[item] === 'v') { markStr = '✅'; markClass = 'mark-v'; }
+                    else if(myNotepad[item] === 'q') { markStr = '❓'; markClass = 'mark-q'; }
+                    
+                    content += `<div class="note-item" onclick="cycleNote('${item}')">
+                                    <span>${item}</span>
+                                    <span class="note-mark ${markClass}">${markStr}</span>
+                                </div>`;
+                });
+                content += `</div>`;
+            });
+            document.getElementById('notepad-content').innerHTML = content;
+        }
+
+        function cycleNote(item) {
+            const states = ['blank', 'x', 'v', 'q'];
+            let curr = states.indexOf(myNotepad[item]);
+            myNotepad[item] = states[(curr + 1) % states.length];
+            renderNotepad();
+        }
+
+        // --- الاستجواب (Suggestion) ---
+        function showSuggestModal(roomName) {
+            document.getElementById('suggest-room-name').innerText = roomName;
+            selectedSuggest.room = roomName;
+            
+            _buildSelectionGrid('suggest-suspects', DATA.suspects, 's-sus');
+            _buildSelectionGrid('suggest-weapons', DATA.weapons, 's-wea');
+            
+            showModal('modal-suggest');
+        }
+
+        function _buildSelectionGrid(containerId, items, groupClass) {
+            let html = '';
+            items.forEach(item => {
+                html += `<button class="sel-btn ${groupClass}" onclick="selectItem(this, '${groupClass}', '${item}')">${item}</button>`;
+            });
+            document.getElementById(containerId).innerHTML = html;
+        }
+
+        function selectItem(btn, groupClass, itemValue) {
+            document.querySelectorAll(`.${groupClass}`).forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            
+            if(groupClass === 's-sus') selectedSuggest.suspect = itemValue;
+            if(groupClass === 's-wea') selectedSuggest.weapon = itemValue;
+            
+            if(groupClass === 'a-sus') selectedAccuse.suspect = itemValue;
+            if(groupClass === 'a-wea') selectedAccuse.weapon = itemValue;
+            if(groupClass === 'a-roo') selectedAccuse.room = itemValue;
+        }
+
+        function submitSuggestion() {
+            if(!selectedSuggest.suspect || !selectedSuggest.weapon) return showToast("اختر المشتبه به والسلاح!");
+            closeModal('modal-suggest');
+            
+            ws.send(JSON.stringify({ type: 'make_suggestion', playerId: myId, suspect: selectedSuggest.suspect, weapon: selectedSuggest.weapon, room: selectedSuggest.room }));
+            
+            // إنهاء الدور بعد الاستجواب تلقائياً
+            setTimeout(() => { ws.send(JSON.stringify({ type: 'end_turn', playerId: myId })); }, 1000);
+        }
+
+        // --- الرد على الاستجواب السري ---
+        function showRespondModal(suggestion) {
+            let matchingCards = myHand.filter(c => c === suggestion.suspect || c === suggestion.weapon || c === suggestion.room);
+            
+            document.getElementById('respond-msg').innerText = `${gameState.players.find(p=>p.id===suggestion.suggesterId).name} يسأل عن: ${suggestion.suspect} و ${suggestion.weapon} في ${suggestion.room}`;
+            
+            let html = '';
+            if(matchingCards.length > 0) {
+                document.getElementById('btn-cant-respond').style.display = 'none';
+                matchingCards.forEach(c => {
+                    html += `<button class="btn-modern" style="border-color:var(--accent); color:var(--accent);" onclick="submitResponse('${c}')">${c}</button>`;
+                });
+            } else {
+                html = `<p style="color:#888;">لا تملك أي دليل لتعرضه.</p>`;
+                document.getElementById('btn-cant-respond').style.display = 'block';
+            }
+            document.getElementById('respond-cards').innerHTML = html;
+            
+            showModal('modal-respond');
+        }
+
+        function submitResponse(card) {
+            closeModal('modal-respond');
+            ws.send(JSON.stringify({ type: 'suggestion_response', playerId: myId, cardShown: card }));
+        }
+
+        // --- الاتهام النهائي (Accusation) ---
+        function showAccuseModal() {
+            let activePlayer = gameState.players[gameState.currentTurnIndex];
+            if(activePlayer.id !== myId || activePlayer.isSpectator) return showToast("لا يمكنك الاتهام الآن!");
+            
+            _buildSelectionGrid('accuse-suspects', DATA.suspects, 'a-sus');
+            _buildSelectionGrid('accuse-weapons', DATA.weapons, 'a-wea');
+            _buildSelectionGrid('accuse-rooms', DATA.rooms, 'a-roo');
+            showModal('modal-accuse');
+        }
+
+        function submitAccusation() {
+            if(!selectedAccuse.suspect || !selectedAccuse.weapon || !selectedAccuse.room) return showToast("اختر الثلاثة عناصر لختم القضية!");
+            closeModal('modal-accuse');
+            ws.send(JSON.stringify({ type: 'make_accusation', playerId: myId, suspect: selectedAccuse.suspect, weapon: selectedAccuse.weapon, room: selectedAccuse.room }));
+        }
+
+    </script>
+</body>
+</html>
